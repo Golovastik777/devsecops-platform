@@ -20,6 +20,7 @@ ZAP_IMAGE="zaproxy/zap-stable:2.17.0"
 KUBECONFORM_IMAGE="ghcr.io/yannh/kubeconform:v0.8.0"
 TERRAFORM_IMAGE="hashicorp/terraform:1.17.1"
 PROMETHEUS_IMAGE="prom/prometheus:v3.15.0"
+WAZUH_IMAGE="wazuh/wazuh-manager:4.14.11"
 
 DOCKER_NETWORK="${DOCKER_NETWORK:-host}"
 

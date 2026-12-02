@@ -61,6 +61,8 @@
   <rule id="100152" level="12" frequency="10" timeframe="120">
     <if_matched_sid>100151</if_matched_sid>
     <field name="rule">^Outbound SSH from a container$</field>
+    <!-- Count only SSH alerts: without it, 9 unrelated Falco warnings + 1 SSH also fired. -->
+    <same_field>rule</same_field>
     <description>Falco: burst of outbound SSH from containers - possible compromised workload</description>
     <mitre>
       <id>T1021.004</id>

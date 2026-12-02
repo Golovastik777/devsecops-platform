@@ -70,6 +70,13 @@ policy-tests:
     - (cd infra/ansible && ansible-galaxy collection install -r requirements.yml && ansible-lint --offline hardening.yml roles/)
     - bash ci/test-policies.sh
 
+detection-rules:
+  stage: scan
+  script:
+    - python3 -m venv .venv-rules
+    - .venv-rules/bin/pip install -q --require-hashes -r app/requirements.txt -r ci/requirements.txt
+    - PYTHON=.venv-rules/bin/python bash ci/test-wazuh-rules.sh
+
 pulumi:
   stage: scan
   script:

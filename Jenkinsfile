@@ -37,6 +37,15 @@ pipeline {
         stage('SAST')    { steps { sh 'bash ci/scan-sast.sh' } }
         stage('SCA')     { steps { sh 'bash ci/scan-deps.sh' } }
         stage('IaC')     { steps { sh 'bash ci/scan-iac.sh' } }
+        stage('Detection rules') {
+          steps {
+            sh '''
+              python3 -m venv .venv-rules
+              .venv-rules/bin/pip install -q --require-hashes -r app/requirements.txt -r ci/requirements.txt
+              PYTHON=.venv-rules/bin/python bash ci/test-wazuh-rules.sh
+            '''
+          }
+        }
         stage('Pulumi tests') {
           steps {
             sh '''

@@ -3,7 +3,7 @@ PYTHON ?= python3
 VENV   := .venv
 export REPORTS_DIR ?= reports
 
-.PHONY: venv test scan policies image dast e2e gate clean
+.PHONY: venv test scan policies detection image dast e2e gate clean
 
 venv:
 	$(PYTHON) -m venv $(VENV)
@@ -23,6 +23,10 @@ scan: venv
 
 policies:
 	bash ci/test-policies.sh
+
+# Wazuh rules on a real wazuh-analysisd, fed with events from the app and Falco.
+detection: venv
+	PYTHON=$(VENV)/bin/python bash ci/test-wazuh-rules.sh
 
 image:
 	bash ci/build-image.sh

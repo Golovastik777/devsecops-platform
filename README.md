@@ -26,7 +26,7 @@ and how its findings are triaged.
 | GitOps | Argo CD: restricted AppProject, auto-sync with prune and self-heal | `deploy/argocd/` |
 | Monitoring and alerting | Prometheus Operator: app metrics, ServiceMonitor, PrometheusRule with promtool unit tests | `deploy/k8s/base/`, `deploy/k8s/tests/` |
 | Runtime detection | Falco rules | `deploy/falco/` |
-| Security monitoring | Wazuh rules for app guardrail events and Falco alerts | `deploy/wazuh/`, `infra/ansible/roles/wazuh_agent` |
+| Security monitoring | Wazuh rules for app guardrail events and Falco alerts, tested on a real `wazuh-analysisd` | `deploy/wazuh/`, `ci/wazuh_rules_test.py`, `infra/ansible/roles/wazuh_agent` |
 | Infrastructure | Terraform: AWS, Hetzner, DigitalOcean | `infra/terraform/` |
 | Production platform as code | Pulumi (Python): AWS EKS/ECR/RDS and GCP GKE/Artifact Registry/Cloud SQL, unit-tested with mocks | `infra/pulumi/` |
 | Host hardening | Ansible, CIS-inspired baseline | `infra/ansible/` |
@@ -93,6 +93,10 @@ The assistant is protected in layers, because no single filter stops prompt inje
 
 Every block is written as a JSON security event and picked up by Wazuh
 (`deploy/wazuh/local_rules.xml` raises an alert on 5+ blocked prompts from one client per minute).
+CI tests these rules on the pinned Wazuh manager image (`ci/test-wazuh-rules.sh`): the events
+are produced by the app code itself and by Falco's rule file, replayed through `wazuh-logtest`,
+and every scenario checks the rule id and level - including correlation that must *not* fire
+(5 blocked prompts from 5 different clients, 9 unrelated Falco alerts followed by one SSH).
 
 `security/llm-redteam/` is a regression suite run against the live container in CI:
 19 attacks across 6 categories must be blocked and 7 legitimate questions must pass.
@@ -182,6 +186,7 @@ Requirements: Docker, Python 3.12, kubectl; kind and helm for the e2e test.
 make test        # unit tests: app, gate, DefectDojo client, triage agent
 make scan        # secrets, SAST, SCA, IaC, image + SBOM, then the security gate
 make policies    # kyverno test, falco -V, terraform validate, kubeconform, promtool, nuclei -validate
+make detection   # Wazuh rules on a real wazuh-analysisd with events from the app and Falco
 make dast        # run the container and attack it: ZAP, Nuclei, LLM red-team
 make e2e         # kind cluster: Argo CD, Kyverno, NetworkPolicy, Prometheus, self-heal
 ```
