@@ -1,0 +1,16 @@
+# Production: one more replica, replicas must land on different nodes, more memory headroom.
+replicaCount: 3
+
+podDisruptionBudget:
+  minAvailable: 2
+
+topologySpread:
+  whenUnsatisfiable: DoNotSchedule
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi

@@ -1,0 +1,14 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.dashboard }}
+# Picked up by the Grafana sidecar (label grafana_dashboard) and provisioned read-only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kb-assistant.fullname" . }}-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kb-assistant.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  kb-assistant.json: |-
+    {{- .Files.Get "files/dashboard.json" | nindent 4 }}
+{{- end }}

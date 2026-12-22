@@ -18,7 +18,9 @@ spec:
   namespaceResourceWhitelist:
     - {group: "", kind: ServiceAccount}
     - {group: "", kind: Service}
+    - {group: "", kind: ConfigMap}
     - {group: apps, kind: Deployment}
+    - {group: policy, kind: PodDisruptionBudget}
     - {group: networking.k8s.io, kind: NetworkPolicy}
     - {group: rbac.authorization.k8s.io, kind: Role}
     - {group: rbac.authorization.k8s.io, kind: RoleBinding}

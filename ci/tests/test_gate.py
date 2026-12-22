@@ -24,7 +24,7 @@ def write_reports(d: Path) -> None:
         {"VulnerabilityID": "CVE-2", "PkgName": "zlib", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "CRITICAL"},
     ]}]}))
     (d / "checkov.json").write_text(json.dumps([{"check_type": "kubernetes", "results": {"failed_checks": [
-        {"check_id": "CKV_K8S_43", "check_name": "Image should use digest", "file_abs_path": "/src/deploy/k8s/base/deployment.yaml",
+        {"check_id": "CKV_K8S_43", "check_name": "Image should use digest", "file_abs_path": "/src/.cache/rendered/deploy/helm/kb-assistant/templates/deployment.yaml",
          "file_line_range": [1, 40], "severity": None}]}}]))
     (d / "zap.json").write_text(json.dumps({"site": [{"@name": "http://t", "alerts": [
         {"pluginid": "10038", "alert": "CSP not set", "riskcode": "2", "instances": [{"uri": "http://t/"}]}]}]}))
@@ -40,7 +40,7 @@ def test_all_parsers_and_paths(tmp_path):
     by_rule = {f.rule_id: f for f in findings}
     assert by_rule["aws-access-token"].location == "app/x.py"
     assert by_rule["python.lang.eval"].severity == "MEDIUM"
-    assert by_rule["CKV_K8S_43"].location == "deploy/k8s/base/deployment.yaml"
+    assert by_rule["CKV_K8S_43"].location == "deploy/helm/kb-assistant/templates/deployment.yaml"
     assert by_rule["10038"].severity == "MEDIUM"
     assert by_rule["llm-prompt-injection-guardrail"].severity == "HIGH"
 

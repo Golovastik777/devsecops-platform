@@ -1,0 +1,4 @@
+# CI e2e on kind: the image is built by the pipeline and loaded into the cluster.
+image:
+  tag: ci
+  pullPolicy: IfNotPresent

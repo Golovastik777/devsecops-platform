@@ -21,10 +21,12 @@ and how its findings are triaged.
 | IaC / misconfiguration scanning | Checkov, Trivy config (tfsec engine) | `ci/scan-iac.sh` |
 | DAST and scanning of a running instance | OWASP ZAP baseline, Nuclei (community + own templates) | `ci/dast.sh`, `security/nuclei/` |
 | LLM security testing | Prompt-injection red-team suite, Nuclei guardrail template | `security/llm-redteam/` |
-| Kubernetes admission | Pod Security Admission `restricted`, Kyverno policies with unit tests | `deploy/k8s/`, `security/kyverno/` |
-| Kubernetes isolation | Least-privilege RBAC, default-deny NetworkPolicies | `deploy/k8s/base/` |
+| Kubernetes admission | Pod Security Admission `restricted`, Kyverno policies with unit tests | `deploy/helm/kb-assistant/`, `security/kyverno/` |
+| Kubernetes isolation | Least-privilege RBAC, default-deny NetworkPolicies | `deploy/helm/kb-assistant/templates/` |
+| Packaging | Helm chart with a values schema and per-environment values | `deploy/helm/kb-assistant/` |
 | GitOps | Argo CD: restricted AppProject, auto-sync with prune and self-heal | `deploy/argocd/` |
-| Monitoring and alerting | Prometheus Operator: app metrics, ServiceMonitor, PrometheusRule with promtool unit tests | `deploy/k8s/base/`, `deploy/k8s/tests/` |
+| Monitoring and alerting | Prometheus Operator: app metrics, ServiceMonitor, PrometheusRule with promtool unit tests, Grafana dashboard as code | `deploy/helm/kb-assistant/files/`, `ci/check_dashboard.py` |
+| Centralized logs | Vector agents, Loki, Grafana | `deploy/platform/` |
 | Runtime detection | Falco rules | `deploy/falco/` |
 | Security monitoring | Wazuh rules for app guardrail events and Falco alerts, tested on a real `wazuh-analysisd` | `deploy/wazuh/`, `ci/wazuh_rules_test.py`, `infra/ansible/roles/wazuh_agent` |
 | Infrastructure | Terraform: AWS, Hetzner, DigitalOcean | `infra/terraform/` |
@@ -43,7 +45,7 @@ flowchart LR
   end
   B[Build image] --> I[Trivy image + SBOM]
   I --> D[DAST: ZAP, Nuclei, LLM red-team]
-  I --> K[kind e2e: Argo CD sync, PSA + Kyverno, NetworkPolicy, Prometheus, self-heal]
+  I --> K[kind e2e: Argo CD syncs the Helm chart, PSA + Kyverno, NetworkPolicy, Prometheus, Grafana, Loki, self-heal]
   static --> G
   D --> G
   K --> G
@@ -130,7 +132,28 @@ Own Semgrep rules check LLM-specific code risks: model output reaching `eval`/sh
 * Falco rules: shell or unexpected binaries in the app container, unexpected outbound
   connections, outbound SSH bursts, mining-pool ports, sensitive file reads.
 
-## GitOps and monitoring
+## Helm chart
+
+`deploy/helm/kb-assistant` is the only description of the deployment: Argo CD, the e2e test and
+the scanners all use it.
+
+* Two replicas with readiness and liveness probes, a PodDisruptionBudget and spreading across
+  nodes. The chart refuses a budget that would block node drains.
+* `values.yaml` holds safe defaults, `values-kind.yaml` is used by CI and `values-prod.yaml` by
+  the Argo CD Application (3 replicas, strict spreading).
+* `values.schema.json` rejects typos, the `latest` tag, malformed digests and missing limits.
+  `ci/test-policies.sh` lints and renders every environment, validates the result with
+  kubeconform and checks that wrong values are refused.
+
+```bash
+helm upgrade --install kb-assistant deploy/helm/kb-assistant -n kb-assistant \
+  --set image.digest=sha256:<digest>
+```
+
+The chart needs the Prometheus Operator CRDs; without them set `monitoring.enabled=false`.
+The chart creates its namespace with the PSA labels; set `namespace.create=false` if it exists.
+
+## GitOps, monitoring and logs
 
 * **Argo CD.** `deploy/argocd/project.yaml` limits the project to this repository, the
   `kb-assistant` namespace and a fixed list of kinds, so a bad commit cannot create
@@ -140,7 +163,17 @@ Own Semgrep rules check LLM-specific code risks: model output reaching `eval`/sh
   scrape it. Unknown request paths collapse into one label value to keep cardinality bounded.
 * **Alerts** (`PrometheusRule`): target down, 5xx rate above 5%, p95 latency above 5 s,
   prompt-injection probing (more than 5 blocked prompts per minute), and any blocked system
-  prompt leak. Every alert has a `promtool test rules` case in `deploy/k8s/tests/alerts.test.yaml`.
+  prompt leak. Every alert has a `promtool test rules` case in
+  `deploy/helm/kb-assistant/tests/alerts.test.yaml`.
+* **Dashboard.** `files/dashboard.json` ships with the chart as a ConfigMap and is provisioned
+  read-only by the Grafana sidecar: instances up, request rate, 5xx ratio, latency percentiles,
+  guardrail decisions, rate limiting and the security event log. The e2e test runs the query of
+  every panel through Grafana and fails if one returns no data.
+* **Logs.** A Vector agent on every node tails pod logs and ships them to Loki. Only namespace,
+  app, container and node become labels; JSON fields are parsed at query time. The e2e test
+  sends prompt injections and then finds the `guardrail_block` events in Loki through Grafana.
+  Loki runs as a single binary with filesystem storage, which suits CI and a small cluster;
+  production needs object storage and replication.
 
 ## Infrastructure
 
@@ -185,10 +218,10 @@ Requirements: Docker, Python 3.12, kubectl; kind and helm for the e2e test.
 ```bash
 make test        # unit tests: app, gate, DefectDojo client, triage agent
 make scan        # secrets, SAST, SCA, IaC, image + SBOM, then the security gate
-make policies    # kyverno test, falco -V, terraform validate, kubeconform, promtool, nuclei -validate
+make policies    # kyverno test, falco -V, terraform validate, helm lint, kubeconform, promtool, nuclei -validate
 make detection   # Wazuh rules on a real wazuh-analysisd with events from the app and Falco
 make dast        # run the container and attack it: ZAP, Nuclei, LLM red-team
-make e2e         # kind cluster: Argo CD, Kyverno, NetworkPolicy, Prometheus, self-heal
+make e2e         # kind cluster: Helm chart via Argo CD, Kyverno, Prometheus, Grafana, Loki, self-heal
 ```
 
 Reports land in `reports/`.

@@ -1,6 +1,6 @@
-# promtool test rules: the rules are extracted from base/prometheusrule.yaml by ci/test-policies.sh
+# promtool test rules, run by ci/test-policies.sh
 rule_files:
-  - ../../../.cache/prometheus/kb-assistant.rules.yaml
+  - ../files/alerts.yaml
 evaluation_interval: 1m
 tests:
   - name: prompt-injection probing fires after 5 minutes
