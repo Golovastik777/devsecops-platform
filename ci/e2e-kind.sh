@@ -40,7 +40,7 @@ install_chart() {  # install_chart <release> <chart> <repo> <version> <namespace
   local release="$1" chart="$2" repo="$3" version="$4" ns="$5"
   shift 5
   helm upgrade --install "$release" "$chart" --repo "$repo" --version "$version" \
-    -n "$ns" --create-namespace --wait --timeout 10m "$@" >".cache/helm-logs/$release.log" 2>&1 &
+    -n "$ns" --create-namespace --wait --timeout 6m "$@" >".cache/helm-logs/$release.log" 2>&1 &
   INSTALLS+=("$release $!")
 }
 log "Platform charts: Prometheus + Grafana, Loki, Vector, Argo CD, Kyverno"
@@ -60,7 +60,13 @@ for install in "${INSTALLS[@]}"; do
     echo "FAIL: $release"; tail -20 ".cache/helm-logs/$release.log"; failed=1
   fi
 done
-[ "$failed" -eq 0 ] || { kubectl get pods -A; exit 1; }
+# helm --wait accepts a DaemonSet whose only pod is not ready (maxUnavailable: 1), so ask Kubernetes.
+kubectl -n monitoring rollout status daemonset/vector --timeout=120s || failed=1
+if [ "$failed" -ne 0 ]; then
+  kubectl get pods -A
+  kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30
+  exit 1
+fi
 
 log "Kyverno policies"
 # The admission webhook needs a few seconds after the Deployment is Ready.
