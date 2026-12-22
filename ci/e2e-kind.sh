@@ -136,7 +136,7 @@ log "Grafana and Loki: provisioned dashboard, data in every panel, guardrail eve
 kubectl -n monitoring port-forward svc/kps-grafana 13000:80 >/dev/null 2>&1 & PIDS+=($!)
 wait_for 60 "Grafana API" curl -fsS http://127.0.0.1:13000/api/health
 GRAFANA_PASSWORD=$(kubectl -n monitoring get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d) \
-  python3 ci/check_dashboard.py --url http://127.0.0.1:13000 --uid kb-assistant --min-blocked 3
+  python3 -u ci/check_dashboard.py --url http://127.0.0.1:13000 --uid kb-assistant --min-blocked 3
 
 log "GitOps self-heal: a manual scale-down is reverted by Argo CD"
 kubectl -n kb-assistant scale deploy/kb-assistant --replicas=0

@@ -19,6 +19,15 @@ LATENCY = Histogram(
 GUARDRAIL = Counter("kb_assistant_guardrail_events", "Guardrail decisions", ["layer", "action"])
 RATE_LIMITED = Counter("kb_assistant_rate_limited", "Requests rejected by the rate limiter")
 
+# Known series exist with the value 0 from the start. Otherwise a series is born with its first event
+# already counted, and rate()/increase() never see that event: the prompt-leak alert would miss the
+# first leak in every pod.
+LATENCY.labels(endpoint="/api/v1/ask")
+for _status in ("200", "400", "429", "500"):
+    REQUESTS.labels(endpoint="/api/v1/ask", method="POST", status=_status)
+for _layer, _action in (("input", "block"), ("retrieval", "sanitize"), ("output", "block"), ("output", "redact")):
+    GUARDRAIL.labels(layer=_layer, action=_action)
+
 # Unknown paths (scanners, typos) collapse into one label value so they cannot blow up cardinality.
 KNOWN_ENDPOINTS = {"/", "/healthz", "/api/v1/ask"}
 

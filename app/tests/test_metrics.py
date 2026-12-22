@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
@@ -35,3 +37,21 @@ def test_unknown_paths_do_not_create_new_label_values():
 def test_metrics_are_not_served_on_the_public_port():
     client = TestClient(create_app(replace(load_settings(), llm_api_key=None)))
     assert client.get("/metrics").status_code == 404
+
+
+def test_series_start_at_zero_before_the_first_event():
+    # rate() and increase() cannot see the first event of a series that is born with the value 1:
+    # the prompt-leak alert would miss the first leak. A fresh process shows the start-up state.
+    code = (
+        "from prometheus_client import REGISTRY, generate_latest\n"
+        "import kb_assistant.metrics\n"
+        "print(generate_latest(REGISTRY).decode())"
+    )
+    exposed = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    for series in (
+        'kb_assistant_guardrail_events_total{action="block",layer="output"} 0.0',
+        'kb_assistant_guardrail_events_total{action="block",layer="input"} 0.0',
+        'kb_assistant_request_duration_seconds_count{endpoint="/api/v1/ask"} 0.0',
+        'kb_assistant_requests_total{endpoint="/api/v1/ask",method="POST",status="500"} 0.0',
+    ):
+        assert series in exposed
