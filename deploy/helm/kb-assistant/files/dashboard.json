@@ -192,7 +192,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",endpoint=\"/api/v1/ask\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",route=\"/api/v1/ask\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -292,7 +292,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",endpoint=\"/api/v1/ask\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",route=\"/api/v1/ask\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "refId": "A"
         },
@@ -301,7 +301,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",endpoint=\"/api/v1/ask\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",route=\"/api/v1/ask\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "refId": "B"
         },
@@ -310,7 +310,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",endpoint=\"/api/v1/ask\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(kb_assistant_request_duration_seconds_bucket{job=\"kb-assistant\",route=\"/api/v1/ask\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "refId": "C"
         }
