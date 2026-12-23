@@ -1,0 +1,37 @@
+# kube-prometheus-stack sized for the kind e2e cluster: Prometheus Operator, Prometheus, Grafana.
+# Node and control-plane exporters are off: they do not take part in the test.
+fullnameOverride: kps
+
+grafana:
+  fullnameOverride: kps-grafana
+  defaultDashboardsEnabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL   # dashboards ship with the application charts
+    datasources:
+      alertmanager: {enabled: false}
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+
+prometheus:
+  prometheusSpec:
+    # Discover ServiceMonitors and rules of every release, not only of this one.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+alertmanager: {enabled: false}
+nodeExporter: {enabled: false}
+kubeStateMetrics: {enabled: false}
+defaultRules: {create: false}
+kubeApiServer: {enabled: false}
+kubelet: {enabled: false}
+kubeControllerManager: {enabled: false}
+coreDns: {enabled: false}
+kubeEtcd: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}

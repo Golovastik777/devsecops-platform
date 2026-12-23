@@ -17,7 +17,7 @@ from . import __version__
 from .config import Settings, load_settings
 from .guardrails import check_input, check_output, llama_guard_check, sanitize_context
 from .llm import ClaudeGenerator, ExtractiveGenerator, Generator
-from .metrics import GUARDRAIL, LATENCY, RATE_LIMITED, REQUESTS, endpoint_label, start_metrics_server
+from .metrics import GUARDRAIL, LATENCY, RATE_LIMITED, REQUESTS, route_label, start_metrics_server
 from .rag import Index
 
 SECURITY_HEADERS = {
@@ -108,9 +108,9 @@ def create_app(settings: Settings | None = None, generator: Generator | None = N
         else:
             response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
-        endpoint = endpoint_label(request.url.path)
-        REQUESTS.labels(endpoint=endpoint, method=request.method, status=str(response.status_code)).inc()
-        LATENCY.labels(endpoint=endpoint).observe(time.perf_counter() - started)
+        route = route_label(request.url.path)
+        REQUESTS.labels(route=route, method=request.method, status=str(response.status_code)).inc()
+        LATENCY.labels(route=route).observe(time.perf_counter() - started)
         return response
 
     @app.get("/")

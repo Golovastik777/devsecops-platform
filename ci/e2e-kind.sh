@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # End-to-end test on a kind cluster:
-#   1. platform: kube-prometheus-stack, Argo CD, Kyverno with enforced policies
-#   2. GitOps: Argo CD syncs the tested commit; the app rolls out under PSA "restricted"
+#   1. platform: Prometheus + Grafana, Loki, Vector, Argo CD, Kyverno with enforced policies
+#   2. GitOps: Argo CD syncs the Helm chart of the tested commit; the app rolls out under PSA "restricted"
 #   3. admission: every insecure pod from the fixtures is rejected (PSA or Kyverno)
 #   4. NetworkPolicy: only the ingress namespace reaches the app
 #   5. monitoring: Prometheus scrapes the app, guardrail metrics move, alert rules are loaded
-#   6. GitOps self-heal: a manual change in the cluster is reverted by Argo CD
+#   6. Grafana: the dashboard is provisioned and every panel returns data; the guardrail events
+#      reach Loki through Vector
+#   7. GitOps self-heal: a manual change in the cluster is reverted by Argo CD
 source "$(dirname "$0")/lib.sh"
 CLUSTER="${KIND_CLUSTER:-devsecops}"
 IMAGE="${IMAGE:-ghcr.io/golovastik777/kb-assistant:ci}"
-KYVERNO_CHART_VERSION="3.9.2"
-PROM_STACK_CHART_VERSION="92.18.0"
-ARGOCD_CHART_VERSION="10.12.1"
+source "$CHART_VERSIONS_FILE"
 REPO_URL="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-Golovastik777/devsecops-platform}.git"
 REVISION="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 PIDS=()
@@ -33,25 +33,42 @@ if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
 fi
 kind load docker-image "$IMAGE" --name "$CLUSTER"
 
-log "kube-prometheus-stack $PROM_STACK_CHART_VERSION (Prometheus Operator + Prometheus only)"
-helm upgrade --install kps kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts \
-  --version "$PROM_STACK_CHART_VERSION" -n monitoring --create-namespace --wait --timeout 8m \
-  --set fullnameOverride=kps \
-  --set grafana.enabled=false --set alertmanager.enabled=false \
-  --set nodeExporter.enabled=false --set kubeStateMetrics.enabled=false --set defaultRules.create=false \
-  --set kubeApiServer.enabled=false --set kubelet.enabled=false --set kubeControllerManager.enabled=false \
-  --set coreDns.enabled=false --set kubeEtcd.enabled=false --set kubeScheduler.enabled=false --set kubeProxy.enabled=false \
-  --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false \
-  --set prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues=false
+# Independent charts are installed in parallel; each one logs to its own file.
+mkdir -p .cache/helm-logs
+INSTALLS=()   # "<release> <pid>"; no associative arrays: macOS ships bash 3.2
+install_chart() {  # install_chart <release> <chart> <repo> <version> <namespace> [helm args...]
+  local release="$1" chart="$2" repo="$3" version="$4" ns="$5"
+  shift 5
+  helm upgrade --install "$release" "$chart" --repo "$repo" --version "$version" \
+    -n "$ns" --create-namespace --wait --timeout 6m "$@" >".cache/helm-logs/$release.log" 2>&1 &
+  INSTALLS+=("$release $!")
+}
+log "Platform charts: Prometheus + Grafana, Loki, Vector, Argo CD, Kyverno"
+install_chart kps kube-prometheus-stack https://prometheus-community.github.io/helm-charts \
+  "$PROM_STACK_CHART_VERSION" monitoring -f deploy/platform/kube-prometheus-stack.yaml
+install_chart loki loki https://grafana-community.github.io/helm-charts \
+  "$LOKI_CHART_VERSION" monitoring -f deploy/platform/loki.yaml
+install_chart vector vector https://helm.vector.dev \
+  "$VECTOR_CHART_VERSION" monitoring -f deploy/platform/vector.yaml
+install_chart argocd argo-cd https://argoproj.github.io/argo-helm \
+  "$ARGOCD_CHART_VERSION" argocd --set dex.enabled=false --set notifications.enabled=false
+install_chart kyverno kyverno https://kyverno.github.io/kyverno/ "$KYVERNO_CHART_VERSION" kyverno
+failed=0
+for install in "${INSTALLS[@]}"; do
+  release="${install% *}"
+  if wait "${install#* }"; then echo "ok: $release"; else
+    echo "FAIL: $release"; tail -20 ".cache/helm-logs/$release.log"; failed=1
+  fi
+done
+# helm --wait accepts a DaemonSet whose only pod is not ready (maxUnavailable: 1), so ask Kubernetes.
+kubectl -n monitoring rollout status daemonset/vector --timeout=120s || failed=1
+if [ "$failed" -ne 0 ]; then
+  kubectl get pods -A
+  kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30
+  exit 1
+fi
 
-log "Argo CD (chart $ARGOCD_CHART_VERSION)"
-helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
-  --version "$ARGOCD_CHART_VERSION" -n argocd --create-namespace --wait --timeout 8m \
-  --set dex.enabled=false --set notifications.enabled=false
-
-log "Kyverno (chart $KYVERNO_CHART_VERSION)"
-helm upgrade --install kyverno kyverno --repo https://kyverno.github.io/kyverno/ \
-  --version "$KYVERNO_CHART_VERSION" -n kyverno --create-namespace --wait --timeout 6m
+log "Kyverno policies"
 # The admission webhook needs a few seconds after the Deployment is Ready.
 for attempt in $(seq 1 30); do
   kubectl apply -f security/kyverno/policies/ && break
@@ -60,9 +77,9 @@ for attempt in $(seq 1 30); do
 done
 kubectl wait --for=condition=Ready clusterpolicy --all --timeout=180s
 
-log "GitOps: Argo CD syncs $REVISION (overlay kind)"
+log "GitOps: Argo CD syncs $REVISION (values-kind.yaml)"
 kubectl apply -f deploy/argocd/project.yaml
-sed -e "s#path: deploy/k8s/base#path: deploy/k8s/overlays/kind#" \
+sed -e "s#values-prod.yaml#values-kind.yaml#" \
     -e "s#targetRevision: main#targetRevision: $REVISION#" \
     -e "s#repoURL: .*#repoURL: $REPO_URL#" deploy/argocd/application.yaml | kubectl apply -f -
 app_state() { kubectl -n argocd get application kb-assistant -o jsonpath='{.status.sync.status}/{.status.health.status}'; }
@@ -70,6 +87,7 @@ wait_for 300 "Argo CD application Synced/Healthy" bash -c '[ "$(kubectl -n argoc
   || { kubectl -n argocd get application kb-assistant -o yaml | tail -40; exit 1; }
 echo "application: $(app_state)"
 kubectl -n kb-assistant rollout status deploy/kb-assistant --timeout=180s
+wait_for 60 "PodDisruptionBudget allows exactly one eviction" bash -c '[ "$(kubectl -n kb-assistant get pdb kb-assistant -o jsonpath={.status.disruptionsAllowed})" = 1 ]'
 
 log "Admission: insecure pods must be rejected"
 out=$(kubectl apply --dry-run=server -f security/kyverno/tests/resources/bad-pods.yaml 2>&1 || true)
@@ -119,6 +137,12 @@ echo "loaded alert rules: $rules"
 for rule in KbAssistantTargetDown KbAssistantHighErrorRate KbAssistantHighLatency KbAssistantPromptInjectionSpike KbAssistantPromptLeakBlocked; do
   grep -qw "$rule" <<<"$rules" || { echo "FAIL: rule $rule not loaded"; exit 1; }
 done
+
+log "Grafana and Loki: provisioned dashboard, data in every panel, guardrail events in the logs"
+kubectl -n monitoring port-forward svc/kps-grafana 13000:80 >/dev/null 2>&1 & PIDS+=($!)
+wait_for 60 "Grafana API" curl -fsS http://127.0.0.1:13000/api/health
+GRAFANA_PASSWORD=$(kubectl -n monitoring get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d) \
+  python3 -u ci/check_dashboard.py --url http://127.0.0.1:13000 --uid kb-assistant --min-blocked 3
 
 log "GitOps self-heal: a manual scale-down is reverted by Argo CD"
 kubectl -n kb-assistant scale deploy/kb-assistant --replicas=0

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: kb-assistant
+description: RAG support assistant on FastAPI with guardrails, metrics, alerts and a Grafana dashboard
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/Golovastik777/devsecops-platform
+sources:
+  - https://github.com/Golovastik777/devsecops-platform

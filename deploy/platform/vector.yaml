@@ -1,0 +1,28 @@
+# Vector agent: a DaemonSet that tails the logs of every pod on its node and ships them to Loki.
+fullnameOverride: vector
+role: Agent
+
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+
+service: {enabled: false}
+
+customConfig:
+  data_dir: /vector-data-dir
+  sources:
+    pods:
+      type: kubernetes_logs
+  sinks:
+    loki:
+      type: loki
+      inputs: [pods]
+      endpoint: http://loki.monitoring.svc:3100
+      encoding: {codec: text}   # keep the original line; JSON fields are parsed at query time
+      out_of_order_action: accept
+      # Few labels with bounded values: pod names and event types stay out of the index.
+      labels:
+        namespace: "{{ `{{ kubernetes.pod_namespace }}` }}"
+        container: "{{ `{{ kubernetes.container_name }}` }}"
+        app: "{{ `{{ kubernetes.pod_labels.\"app.kubernetes.io/name\" }}` }}"
+        node: "{{ `{{ kubernetes.pod_node_name }}` }}"

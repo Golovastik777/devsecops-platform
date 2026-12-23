@@ -1,0 +1,52 @@
+# Defaults are safe for any cluster. Environment overrides: values-kind.yaml (CI), values-prod.yaml.
+# The structure is validated by values.schema.json on every helm lint/template/install.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/golovastik777/kb-assistant
+  tag: ""       # defaults to the chart appVersion
+  digest: ""    # sha256:...; wins over the tag when set
+  pullPolicy: Always
+
+# Creates the namespace with the Pod Security Admission "restricted" labels.
+# Set to false when the namespace already exists or is managed elsewhere.
+namespace:
+  create: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Spread replicas across nodes. ScheduleAnyway keeps single-node clusters working.
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: ScheduleAnyway
+
+# Secrets are created outside the chart and mounted as files. Both are optional: without them
+# the service runs in extractive mode with public scope only.
+secrets:
+  llmApiKey: kb-assistant-llm
+  staffToken: kb-assistant-staff
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+
+# Needs the Prometheus Operator CRDs and the Grafana dashboard sidecar (kube-prometheus-stack).
+monitoring:
+  enabled: true
+  scrapeInterval: 15s
+  dashboard: true
+
+# Service account for the CD job, limited to this one Deployment.
+ciDeployer:
+  enabled: true

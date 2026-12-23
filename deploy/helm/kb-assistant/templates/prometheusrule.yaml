@@ -1,0 +1,12 @@
+{{- if .Values.monitoring.enabled }}
+# Rules live in files/alerts.yaml. .Files.Get does not template them, so {{ "{{ $labels }}" }} reaches Prometheus intact.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "kb-assistant.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kb-assistant.labels" . | nindent 4 }}
+spec:
+  {{- .Files.Get "files/alerts.yaml" | nindent 2 }}
+{{- end }}

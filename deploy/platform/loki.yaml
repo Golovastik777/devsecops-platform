@@ -1,0 +1,42 @@
+# Loki as a single binary with filesystem storage: enough for one small cluster and for CI.
+# A production cluster needs object storage (loki.storage.type: s3) and replication_factor 3.
+fullnameOverride: loki
+deploymentMode: Monolithic
+
+loki:
+  auth_enabled: false   # single tenant, reachable only inside the cluster
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index: {prefix: index_, period: 24h}
+  limits_config:
+    retention_period: 168h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence: {size: 2Gi}
+
+# Targets of the other deployment modes.
+read: {replicas: 0}
+write: {replicas: 0}
+backend: {replicas: 0}
+
+# The sidecar loads recording rules from ConfigMaps; there are none.
+sidecar:
+  rules: {enabled: false}
+
+gateway: {enabled: false}
+lokiCanary: {enabled: false}
+test: {enabled: false}
+chunksCache: {enabled: false}
+resultsCache: {enabled: false}

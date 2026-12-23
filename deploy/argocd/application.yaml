@@ -1,6 +1,6 @@
-# GitOps: the cluster follows deploy/k8s on main. Manual changes in the cluster are reverted
+# GitOps: the cluster follows the Helm chart on main. Manual changes in the cluster are reverted
 # (selfHeal) and resources removed from git are deleted (prune).
-# The kind e2e test (ci/e2e-kind.sh) points this Application at the tested commit and overlay.
+# The kind e2e test (ci/e2e-kind.sh) points this Application at the tested commit and values-kind.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,7 +11,9 @@ spec:
   source:
     repoURL: https://github.com/Golovastik777/devsecops-platform.git
     targetRevision: main
-    path: deploy/k8s/base
+    path: deploy/helm/kb-assistant
+    helm:
+      valueFiles: [values-prod.yaml]
   destination:
     server: https://kubernetes.default.svc
     namespace: kb-assistant

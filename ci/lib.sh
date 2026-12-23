@@ -21,6 +21,7 @@ KUBECONFORM_IMAGE="ghcr.io/yannh/kubeconform:v0.8.0"
 TERRAFORM_IMAGE="hashicorp/terraform:1.17.1"
 PROMETHEUS_IMAGE="prom/prometheus:v3.15.0"
 WAZUH_IMAGE="wazuh/wazuh-manager:4.14.11"
+HELM_IMAGE="alpine/helm:4.3.1"
 
 DOCKER_NETWORK="${DOCKER_NETWORK:-host}"
 
@@ -49,5 +50,10 @@ nuclei()      { run_tool nuclei      "$NUCLEI_IMAGE"      nuclei                
 kubeconform() { run_tool kubeconform "$KUBECONFORM_IMAGE" /kubeconform              "$@"; }
 terraform()   { run_tool terraform   "$TERRAFORM_IMAGE"   /bin/terraform            "$@"; }
 promtool()    { run_tool promtool    "$PROMETHEUS_IMAGE"  /bin/promtool             "$@"; }
+
+helm()        { run_tool helm        "$HELM_IMAGE"        helm                      "$@"; }
+
+CHART="deploy/helm/kb-assistant"
+CHART_VERSIONS_FILE="deploy/platform/versions.env"
 
 log() { printf '\n==> %s\n' "$*"; }
